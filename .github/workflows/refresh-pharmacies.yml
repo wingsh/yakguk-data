@@ -62,11 +62,16 @@ jobs:
                   return None
 
           opener = build_opener(NoRedirect())
+          request_budget = 900
 
           def fetch_page(page, key, endpoint=ENDPOINT, **params):
+              global request_budget
               query = urlencode(dict(serviceKey=key, pageNo=page, numOfRows=1000, **params))
               issue = 'unknown'
               for retry in range(3):
+                  if request_budget < 1:
+                      raise ValueError('API request budget reached; keeping previous snapshot')
+                  request_budget -= 1
                   try:
                       with opener.open(f'{endpoint}?{query}', timeout=25) as response:
                           data = response.read(12_000_001)
@@ -104,8 +109,7 @@ jobs:
               area = entry['dutyAddr'].split()[0]
               if area not in REGIONS:
                   raise ValueError('unmapped province prefix in source address')
-              if field('dutyEtc'):
-                  entry['dutyEtc'] = field('dutyEtc')
+              # Free-text notes may contain private contact details; the snapshot does not need them.
               try:
                   if not (33 <= float(entry['wgs84Lat']) <= 39 and 124 <= float(entry['wgs84Lon']) <= 132):
                       raise ValueError
@@ -157,6 +161,13 @@ jobs:
                   manifest['regions'][code] = dict(files=files, count=len(records))
               output['manifest.json'] = encode(manifest)
               output['.nojekyll'] = b''
+              output['index.html'] = ('''<!doctype html>
+          <html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+          <title>약국 문열었나? 데이터</title><h1>약국 문열었나? 데이터</h1>
+          <p>국립중앙의료원 전국 약국 정보의 지역별 스냅샷입니다.</p>
+          <p><a href="manifest.json">스냅샷 목록 (JSON)</a> · <a href="https://www.data.go.kr/data/15000576/openapi.do">공공데이터포털 원본</a></p>
+          </html>
+          ''').encode('utf-8')
               if sum(map(len, output.values())) > 100_000_000:
                   raise ValueError('aggregate snapshot size exceeds 100 MB')
               return output
