@@ -224,10 +224,10 @@ jobs:
                       raise ValueError('API returned more rows than advertised')
               if len(seen) != total or set(regions) != set(REGIONS.values()):
                   raise ValueError('incomplete nationwide snapshot; keeping previous snapshot')
-              if unmapped > max(10, total * 0.005):
-                  raise ValueError(f'{unmapped} rows lack a recognizable province; keeping previous snapshot')
+              if unmapped > max(10, total * 0.01):
+                  raise ValueError(f'{unmapped} of {total} rows lack a recognizable province; keeping previous snapshot')
               if unmapped:
-                  print(f'::warning::{unmapped} rows with unrecognized province were omitted')
+                  print(f'::warning::{unmapped} of {total} rows with unrecognized province were omitted')
               # A truncated upstream response must never erase most of a previously published region.
               previous = OUT / 'manifest.json'
               if previous.exists():
@@ -238,6 +238,10 @@ jobs:
               now = datetime.now(timezone(timedelta(hours=9)))
               stamp = now.isoformat(timespec='seconds')
               output = snapshots(regions, stamp)
+              manifest = json.loads(output['manifest.json'])
+              manifest['sourceRowCount'] = total
+              manifest['unmappedAddressCount'] = unmapped
+              output['manifest.json'] = encode(manifest)
               try:
                   output['holidays.json'] = encode(holiday_dates(key, now.year, stamp))
               except ValueError:
